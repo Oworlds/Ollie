@@ -508,8 +508,9 @@ const CSS = `
 .ol .pr.sg span.k{font-size:11.5px;color:var(--mu)}
 .ol .pn-m{margin:12px 2px 2px;text-align:center;font-size:13px;color:var(--mu)}
 .ol .wrap{max-width:none;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto;padding:14px 0 40px 12px}
-.ol nav{display:flex;flex-direction:column;position:sticky;top:calc(var(--hh) + 8px);align-self:start}
-.ol .tb{display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;width:36px;min-height:56px;padding:8px 0;margin-bottom:3px;background:var(--tc);color:var(--ont);font:700 12.5px Inter,sans-serif;letter-spacing:.06em;text-decoration:none;border-radius:0 10px 10px 0;opacity:.6;transition:width .15s,opacity .15s}
+.ol nav{display:flex;flex-direction:column;position:sticky;top:calc(var(--hh) + 8px);align-self:start;max-height:calc(100vh - var(--hh) - 16px);max-height:calc(100dvh - var(--hh) - 16px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain}
+.ol nav::-webkit-scrollbar{display:none}
+.ol .tb{display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;flex:0 1 56px;width:36px;padding:8px 0;margin-bottom:3px;background:var(--tc);color:var(--ont);font:700 12.5px Inter,sans-serif;letter-spacing:.06em;text-decoration:none;border-radius:0 10px 10px 0;opacity:.6;transition:width .15s,opacity .15s}
 .ol .tb.on{width:44px;opacity:1}
 .ol h1{font:600 24px 'Source Serif 4',Georgia,serif;margin:0 12px 12px 0}
 .ol .cnt{color:var(--mu);margin:0 12px 10px 0;font-size:13px}
@@ -592,6 +593,10 @@ html:has(.ol[data-theme="dark"]),body:has(.ol[data-theme="dark"]){background:#00
 .ol .gch button[aria-pressed="true"]{border-color:var(--tc);background:var(--mbg);color:var(--tc)}
 .ol h3.grp{margin:18px 12px 8px 0;font:700 12px Inter,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--tc);display:flex;align-items:center;gap:8px}
 .ol h3.grp::after{content:"";flex:1;height:1px;background:var(--bd)}
+.ol .ctl{display:flex;align-items:center;gap:8px}
+.ol #sbtn{display:none;align-items:center;justify-content:center;flex:none;width:45px;height:45px;padding:0;border-radius:50%;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);cursor:pointer}
+.ol #sbtn[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:var(--onb)}
+@media (max-width:700px){.ol #sbtn{display:flex;width:40px;height:40px}.ol .hd .sb{display:none}.ol .hd .sb.sx{display:block}}
 `;
 
 const Svg = ({ s = 16, children }) => (
@@ -683,6 +688,7 @@ export default function Ollie() {
   const [scope, setScope] = useState("all");
   const [act, setAct] = useState(-1);
   const [sOpen, setSOpen] = useState(false);
+  const [sx, setSx] = useState(false); // small screens: search bar expanded
   const [hh, setHh] = useState(110);
   const [done, setDone] = useState(saved.done || {});
   const [fold, setFold] = useState(saved.fold || {});
@@ -704,18 +710,22 @@ export default function Ollie() {
   useEffect(() => {
     const m = () => hdrRef.current && setHh(hdrRef.current.offsetHeight);
     m(); window.addEventListener("resize", m);
-    return () => window.removeEventListener("resize", m);
+    let ro = null;
+    if (typeof ResizeObserver !== "undefined" && hdrRef.current) { ro = new ResizeObserver(m); ro.observe(hdrRef.current); }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(m);
+    return () => { window.removeEventListener("resize", m); if (ro) ro.disconnect(); };
   }, []);
   useEffect(() => {
     const el = card && rootRef.current && rootRef.current.querySelector("#c-" + card.id);
     if (el) el.scrollIntoView({ block: "start" }); else window.scrollTo(0, 0);
   }, [route, bump]); // eslint-disable-line
+  useEffect(() => { if (sx && inRef.current) inRef.current.focus(); }, [sx]);
   useEffect(() => {
     const d = (e) => {
       if (sbRef.current && !sbRef.current.contains(e.target)) { setOpen(false); setAct(-1); }
       if (ctlRef.current && !ctlRef.current.contains(e.target)) setSOpen(false);
     };
-    const k = (e) => { if (e.key === "Escape") setSOpen(false); };
+    const k = (e) => { if (e.key === "Escape") { setSOpen(false); setSx(false); } };
     document.addEventListener("pointerdown", d); document.addEventListener("keydown", k);
     return () => { document.removeEventListener("pointerdown", d); document.removeEventListener("keydown", k); };
   }, []);
@@ -733,7 +743,7 @@ export default function Ollie() {
 
   const go = (id, keepQ) => {
     if (!keepQ) setQ("");
-    setGrp("all"); setPq(""); setOpen(false); setAct(-1); setRoute(id); setBump((b) => b + 1);
+    setGrp("all"); setPq(""); setOpen(false); setSx(false); setAct(-1); setRoute(id); setBump((b) => b + 1);
     setFold((f) => { if (!f[id]) return f; const n = { ...f }; delete n[id]; return n; });
     try { window.location.hash = id; } catch (e) { /* hash unavailable */ }
   };
@@ -767,7 +777,7 @@ export default function Ollie() {
       <header ref={hdrRef}>
         <div className="hd">
           <a className="logo" aria-label="Ollie, home" {...link("hx")}>OLLIE</a>
-        <div className="sb" ref={sbRef}>
+        <div className={"sb" + (sx ? " sx" : "")} ref={sbRef}>
           <div className={"pill" + (open ? " o" : "")}>
             <SearchGlyph s={17} />
             <input id="q" ref={inRef} role="combobox" aria-expanded={open} aria-controls="pn" aria-label="Search" autoComplete="off" spellCheck={false} maxLength={80}
@@ -812,6 +822,9 @@ export default function Ollie() {
           )}
         </div>
           <div className="ctl" ref={ctlRef}>
+            <button id="sbtn" aria-label={u.s} aria-expanded={sx} aria-controls="q" aria-pressed={sx} onClick={() => { setSOpen(false); if (sx) { setSx(false); setOpen(false); setAct(-1); } else setSx(true); }}>
+              <SearchGlyph s={20} />
+            </button>
             <button id="gear" aria-label={u.set} aria-expanded={sOpen} aria-controls="sp" onClick={() => setSOpen(!sOpen)}>
               <Svg s={22}><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></Svg>
             </button>
